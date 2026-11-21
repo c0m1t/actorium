@@ -1,4 +1,11 @@
-import { ROOT_CONTEXT, SpanKind, SpanStatusCode, context, trace } from '@opentelemetry/api';
+import {
+  INVALID_SPAN_CONTEXT,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  context,
+  trace,
+} from '@opentelemetry/api';
 import { assign, createActor, raise, setup, type AnyActorRef, waitFor } from 'xstate';
 import { describe, expect, it, vi } from 'vitest';
 import { createCheckout } from './fixtures/checkout/create-checkout.js';
@@ -868,5 +875,27 @@ describe('context propagation', () => {
     expect(operation.spanContext().traceId).not.toBe(http.spanContext().traceId);
     expect(operation.links[0]?.context.traceId).toBe(http.spanContext().traceId);
     expect(operation.links[0]?.context.spanId).toBe(http.spanContext().spanId);
+  });
+
+  it('ignores an invalid parent span context', async () => {
+    const tracing = new XStateTracing(tracer);
+    const machine = setup({}).createMachine({ on: { RUN: {} } });
+    using actor = createTestActor(machine, { inspect: tracing.inspect }).start();
+    const invalidParents = [
+      trace.wrapSpanContext(INVALID_SPAN_CONTEXT),
+      trace.wrapSpanContext({ traceId: 'not-a-trace', spanId: 'not-a-span', traceFlags: 1 }),
+    ].map((span) => trace.setSpan(ROOT_CONTEXT, span));
+
+    for (const [index, parentContext] of invalidParents.entries()) {
+      for (const relationship of ['link', 'child'] as const) {
+        const name = `invalid.${relationship}.${index}`;
+        await tracing.sendCommand(actor, { type: 'RUN' }, { name, relationship, parentContext })
+          .finished;
+        const operation = getSpan(name);
+        expect(operation.links, name).toEqual([]);
+        expect(operation.parentSpanContext, name).toBeUndefined();
+        expect(trace.isSpanContextValid(operation.spanContext()), name).toBe(true);
+      }
+    }
   });
 });
