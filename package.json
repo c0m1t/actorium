@@ -19,13 +19,14 @@
     "format:check": "oxfmt --check .",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
+    "test:coverage": "pnpm --filter @actorium/xstate-otel run test:coverage",
     "build": "pnpm -r run build",
     "check:package": "pnpm -r --if-present run check:package",
     "check:unused": "knip",
     "docs:dev": "pnpm --filter @actorium/docs run docs:dev",
     "docs:build": "pnpm --filter @actorium/docs run docs:build",
     "test:compatibility": "pnpm --filter @actorium/xstate-otel run test:compatibility --",
-    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:package && pnpm run check:unused && pnpm run docs:build"
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm -r --filter '!@actorium/xstate-otel' run test && pnpm run test:coverage && pnpm run build && pnpm run check:package && pnpm run check:unused && pnpm run docs:build"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",

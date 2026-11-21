@@ -289,6 +289,45 @@ it('clears an unstarted child association when its creating operation ends', asy
   expect(spans().map((span) => span.name)).toEqual(['expired.command', 'newer.command']);
 });
 
+it('stops attributing a started child to its creating command', async () => {
+  const tracing = new XStateTracing(tracer, { recordMicrosteps: true });
+  const pending = deferred<string>();
+  const work = tracing.fromPromise<string, object>('creating.work', () => pending.promise);
+  let sendBack: ((event: { type: string }) => void) | undefined;
+  const listener = fromCallback(({ sendBack: send }) => {
+    sendBack = send;
+  });
+  using actor = createTestActor(
+    setup({ actors: { listener, work } }).createMachine({
+      initial: 'idle',
+      states: {
+        idle: { on: { RUN: 'running' } },
+        running: {
+          invoke: [{ src: 'work', input: {} }, { src: 'listener' }],
+          on: { TICK: {} },
+        },
+      },
+    }),
+    { inspect: tracing.inspect },
+  ).start();
+  const command = tracing.sendCommand(actor, { type: 'RUN' }, { name: 'creating.command' });
+  let finished = false;
+  void command.finished.then(() => {
+    finished = true;
+  });
+  await tracing.waitForBookkeeping();
+  // The command is still open on its work when the started child sends back.
+  expect(finished).toBe(false);
+  sendBack!({ type: 'TICK' });
+  pending.resolve('done');
+  await command.finished;
+  const eventTypes = getSpan('creating.command').events.map(
+    (event) => event.attributes?.['actorium.xstate.event.type'],
+  );
+  expect(eventTypes).toContain('RUN');
+  expect(eventTypes).not.toContain('TICK');
+});
+
 it('preserves Promise actor system and typed emitted events', async () => {
   const tracing = new XStateTracing(tracer);
   const work = tracing.fromPromise<string, object, { type: 'progress'; step: number }>(
