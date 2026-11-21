@@ -1,4 +1,12 @@
-import { createActor, setup, spawnChild, type AnyActorRef, fromCallback, waitFor } from 'xstate';
+import {
+  createActor,
+  sendTo,
+  setup,
+  spawnChild,
+  type AnyActorRef,
+  fromCallback,
+  waitFor,
+} from 'xstate';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import { XStateTracing, type ShouldTraceArgs, type FromPromiseOptions } from '../src/index.js';
 import { deferred, internals, createTestActor, useTestTracer } from './helpers.js';
@@ -371,4 +379,48 @@ it('keeps a child error handoff open for replacement traced work', async () => {
   pending.resolve('done');
   await expect(command.finished).resolves.toEqual({ outcome: 'completed', hadError: true });
   expect(getSpan('recovery.work').parentSpanContext?.spanId).toBe(command.spanId);
+});
+
+// Pins a documented limitation (guide/actor-messages.md): a relay from an actor
+// system this tracing instance doesn't inspect is not mirrored, so work it
+// starts is attributed to the next queued command.
+it('pins a documented limitation: work a foreign-system relay starts joins the next queued command', async () => {
+  const tracing = new XStateTracing(tracer);
+  const pending = deferred<string>();
+  const work = tracing.fromPromise('foreign.work', () => pending.promise);
+  let target!: AnyActorRef;
+  using foreign = createTestActor(
+    setup({}).createMachine({ on: { POKE: { actions: sendTo(() => target, { type: 'E' }) } } }),
+  ).start();
+  let second: ReturnType<typeof tracing.sendCommand> | undefined;
+  using actor = createTestActor(
+    setup({ actors: { work } }).createMachine({
+      initial: 'idle',
+      states: {
+        idle: {
+          on: {
+            FIRST: {
+              actions: () => {
+                // Delivered to the target's mailbox, unseen by this tracing instance.
+                foreign.send({ type: 'POKE' });
+                second = tracing.sendCommand(target, { type: 'SECOND' }, { name: 'second' });
+              },
+            },
+            E: 'working',
+          },
+        },
+        working: { invoke: { src: 'work', onDone: 'idle' }, on: { SECOND: {} } },
+      },
+    }),
+    { inspect: tracing.inspect },
+  );
+  target = actor;
+  actor.start();
+  await tracing.sendCommand(actor, { type: 'FIRST' }, { name: 'first' }).finished;
+  pending.resolve('ok');
+  await second!.finished;
+  // E started the work, but the mirror attributes it to SECOND.
+  expect(getSpan('foreign.work').parentSpanContext?.spanId).toBe(
+    getSpan('second').spanContext().spanId,
+  );
 });

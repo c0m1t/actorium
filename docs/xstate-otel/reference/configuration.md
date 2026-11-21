@@ -18,7 +18,7 @@ actors; roots that share it also share in-process event accounting.
 | `operationSpanKind`                     | `SpanKind.INTERNAL`                     | Kind of operation spans; `sendCommand`'s `kind` overrides it                                          |
 | `workSpanKind`                          | `SpanKind.INTERNAL`                     | Kind of work spans                                                                                    |
 | `commonAttributes`                      | None                                    | Static attributes on operation and work spans                                                         |
-| `operationAttributes({ actor, event })` | None                                    | Attributes computed per command                                                                       |
+| `operationAttributes({ actor, event })` | None                                    | Attributes per operation, command or timer                                                            |
 | `workAttributes({ name, input, self })` | None                                    | Attributes computed per work span                                                                     |
 | `errorDetails(error)`                   | Built-in mapper                         | Replaces how failures are recorded; see [outcomes and errors](outcomes.md#error-details)              |
 | `detailsUnavailableAttribute`           | `<namespace>.error.details_unavailable` | Full key marking failures without details; `false` omits it                                           |

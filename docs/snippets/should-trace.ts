@@ -1,7 +1,7 @@
 import { products } from './app.js';
 import { tracing } from './tracing.js';
 
-// Both children run; only `required` gets a span and keeps the command open.
+// An invoked child with id `prefetch` runs untraced: no span, and it doesn't keep the command open.
 export const loadProduct = tracing.fromPromise<{ label: string }, { sku: string }>(
   'product.load',
   async ({ input, signal }) => products.load(input.sku, { signal }),
