@@ -385,7 +385,9 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     implementation: (args: PromiseActorArgs<TInput, TEmitted>) => Promise<TOutput>,
     options: TWorkOptions & WorkSelection<TInput>,
   ): PromiseActorLogic<TOutput, TInput, TEmitted> {
-    return fromPromise<TOutput, TInput, TEmitted>(async ({ input, signal, self, system, emit }) => {
+    // Not async: XState fails the actor at start when the creator throws
+    // synchronously, so the parent handles it within the same send.
+    return fromPromise<TOutput, TInput, TEmitted>(({ input, signal, self, system, emit }) => {
       // Ownership belongs to this actor, captured before initialization.
       // A later command on the parent cannot claim this child's work.
       const association = this.actorOperations.get(self);
@@ -434,18 +436,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
         options,
       });
       const registration = this.registerWork(actorRef, operation, work);
-
-      try {
-        return await work.run(() =>
-          implementation({
-            input,
-            signal,
-            self: actorRef,
-            system,
-            emit,
-          }),
-        );
-      } catch (error) {
+      const failed = (error: unknown): never => {
         // The XState stop snapshot can arrive before the underlying aborted
         // Promise rejects. Never mutate a span after the inspector ended it.
         if (!registration.spanEnded) {
@@ -456,14 +447,32 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
             this.recordFailure(operation, work, error, () => registration.spanEnded);
           }
         }
-        throw error;
-      } finally {
         // End the work span when the Promise work itself ends, but DO NOT
         // release the work registration here. XState still needs to process the
         // resulting onDone/onError event. The inspector releases it when the
         // child actor reaches its terminal snapshot.
         this.endWorkSpan(actorRef);
+        throw error;
+      };
+
+      let result: PromiseLike<TOutput>;
+      try {
+        result = work.run(() =>
+          implementation({
+            input,
+            signal,
+            self: actorRef,
+            system,
+            emit,
+          }),
+        );
+      } catch (error) {
+        return failed(error);
       }
+      return Promise.resolve(result).then((output) => {
+        this.endWorkSpan(actorRef);
+        return output;
+      }, failed);
     });
   }
 
