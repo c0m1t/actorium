@@ -1,7 +1,22 @@
-import { raise, setup, SimulatedClock, sendTo, type AnyEventObject, waitFor } from 'xstate';
+import {
+  raise,
+  setup,
+  SimulatedClock,
+  sendTo,
+  stopChild,
+  type AnyEventObject,
+  waitFor,
+} from 'xstate';
 import { expect, it, vi } from 'vitest';
 import { XStateTracing, type TimerPolicy } from '../src/index.js';
-import { deferred, internals, createTestActor, useTestTracer } from './helpers.js';
+import {
+  deferred,
+  internals,
+  createTestActor,
+  expectReleased,
+  expectStoppedActorWarnings,
+  useTestTracer,
+} from './helpers.js';
 
 // Timers: policy decisions, linked operations for delayed events and
 // the clocks they run on.
@@ -639,4 +654,92 @@ it.each([
   expect(scheduled.links[0]?.context.spanId).toBe(command.spanId);
   expect(scheduled.spanContext().traceId).not.toBe(command.traceId);
   expect(workSpan.parentSpanContext?.spanId).toBe(scheduled.spanContext().spanId);
+});
+
+it('links a timer fired by another timer operation to its own origin', async () => {
+  const tracing = new XStateTracing(tracer, {
+    timerPolicy: ({ event }) => ({ mode: 'new-linked-operation', name: `timer.${event.type}` }),
+  });
+  const clock = new SimulatedClock(),
+    received: string[] = [];
+  using actor = createTestActor(
+    setup({}).createMachine({
+      on: {
+        FIRST: { actions: raise({ type: 'ADVANCE' }, { delay: 10 }) },
+        SECOND: { actions: raise({ type: 'LATER' }, { delay: 20 }) },
+        ADVANCE: { actions: [() => received.push('ADVANCE'), () => clock.increment(10)] },
+        LATER: { actions: () => received.push('LATER') },
+      },
+    }),
+    { inspect: tracing.inspect, clock },
+  ).start();
+  const first = tracing.sendCommand(actor, { type: 'FIRST' }, { name: 'origin.first' });
+  const second = tracing.sendCommand(actor, { type: 'SECOND' }, { name: 'origin.second' });
+  await Promise.all([first.finished, second.finished]);
+  clock.increment(10);
+  await tracing.waitForBookkeeping();
+  expect(received).toEqual(['ADVANCE', 'LATER']);
+  expect(getSpan('timer.ADVANCE').links[0]?.context.spanId).toBe(first.spanId);
+  expect(getSpan('timer.LATER').links[0]?.context.spanId).toBe(second.spanId);
+  expectReleased(tracing, actor);
+});
+
+it('records nothing on the running command when a timer fires into a stopped recipient', async () => {
+  const tracing = new XStateTracing(tracer, { timerPolicy: { mode: 'new-linked-operation' } });
+  const clock = new SimulatedClock();
+  const worker = setup({}).createMachine({});
+  using actor = createTestActor(
+    setup({ actors: { worker } }).createMachine({
+      context: ({ spawn }) => ({ worker: spawn('worker', { id: 'worker' }) }),
+      on: {
+        RUN: { actions: sendTo(({ context }) => context.worker, { type: 'FIRE' }, { delay: 10 }) },
+        STOP: { actions: stopChild(({ context }) => context.worker) },
+        ADVANCE: { actions: () => clock.increment(10) },
+      },
+    }),
+    { inspect: tracing.inspect, clock },
+  ).start();
+  await tracing.sendCommand(actor, { type: 'RUN' }, { name: 'timer.origin' }).finished;
+  actor.send({ type: 'STOP' });
+  const advance = expectStoppedActorWarnings(actor.getSnapshot().context.worker, ['FIRE'], () =>
+    tracing.sendCommand(actor, { type: 'ADVANCE' }, { name: 'unrelated.advance' }),
+  );
+  await expect(advance.finished).resolves.toEqual({ outcome: 'completed', hadError: false });
+  expect(spansNamed('actorium.xstate.timer_operation')).toHaveLength(0);
+  const span = getSpan('unrelated.advance');
+  expect(span.events).toEqual([]);
+  expect(span.attributes['actorium.xstate.operation.terminal_recipient_event_count']).toBe(
+    undefined,
+  );
+  expectReleased(tracing, actor);
+});
+
+it('cancels the after timers of parallel regions when they exit', async () => {
+  const tracing = new XStateTracing(tracer, { timerPolicy: { mode: 'new-linked-operation' } });
+  const clock = new SimulatedClock();
+  using actor = createTestActor(
+    setup({}).createMachine({
+      initial: 'idle',
+      states: {
+        idle: { on: { RUN: 'regions' } },
+        regions: {
+          type: 'parallel',
+          on: { LEAVE: 'idle' },
+          states: {
+            a: { initial: 'waiting', states: { waiting: { after: { 10: 'late' } }, late: {} } },
+            b: { initial: 'waiting', states: { waiting: { after: { 20: 'late' } }, late: {} } },
+          },
+        },
+      },
+    }),
+    { inspect: tracing.inspect, clock },
+  ).start();
+  await tracing.sendCommand(actor, { type: 'RUN' }, { name: 'regions.enter' }).finished;
+  expect(internals(tracing).timersByActor.get(actor)?.size).toBe(2);
+  await tracing.sendCommand(actor, { type: 'LEAVE' }, { name: 'regions.leave' }).finished;
+  expectReleased(tracing, actor);
+  clock.increment(20);
+  await tracing.waitForBookkeeping();
+  expect(actor.getSnapshot().value).toBe('idle');
+  expect(spansNamed('actorium.xstate.timer_operation')).toHaveLength(0);
 });

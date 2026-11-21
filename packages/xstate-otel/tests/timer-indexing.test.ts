@@ -675,3 +675,176 @@ it('observes cancellation through the public scheduler without action inspection
   clock.increment(100);
   expect(spansNamed('actorium.xstate.timer_operation')).toHaveLength(0);
 });
+
+it('links and releases a timer whose delay resolves to NaN', async () => {
+  // XState schedules any number, NaN included; a real clock fires it at once.
+  vi.useFakeTimers();
+  try {
+    const tracing = new XStateTracing(tracer, { timerPolicy: { mode: 'new-linked-operation' } });
+    let received = 0;
+    using actor = createTestActor(
+      setup({}).createMachine({
+        on: {
+          RUN: { actions: raise({ type: 'FIRE' }, { delay: () => Number.NaN }) },
+          FIRE: { actions: () => received++ },
+        },
+      }),
+      { inspect: tracing.inspect },
+    ).start();
+    const origin = tracing.sendCommand(actor, { type: 'RUN' }, { name: 'timer.nan' });
+    await origin.finished;
+    await vi.advanceTimersByTimeAsync(1);
+    await tracing.waitForBookkeeping();
+    expect(received).toBe(1);
+    expect(timerOperationSpans().map((span) => span.links[0]?.context.spanId)).toEqual([
+      origin.spanId,
+    ]);
+    expectEmpty(tracing, actor);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('matches a non-string timer ID as XState schedules it', async () => {
+  const tracing = new XStateTracing(tracer, { timerPolicy: { mode: 'new-linked-operation' } });
+  const clock = new SimulatedClock(),
+    event = { type: 'FIRE' };
+  using actor = createTestActor(
+    setup({}).createMachine({
+      on: {
+        NUMERIC: { actions: raise(event, { delay: 10, id: 7 as unknown as string }) },
+        GENERATED: { actions: raise(event, { delay: 10 }) },
+      },
+    }),
+    { inspect: tracing.inspect, clock },
+  ).start();
+  const numeric = tracing.sendCommand(actor, { type: 'NUMERIC' }, { name: 'timer.numeric' });
+  await numeric.finished;
+  clock.increment(10);
+  await tracing.waitForBookkeeping();
+  expectEmpty(tracing, actor);
+  // A later timer without an ID has no stale registration to claim.
+  const generated = tracing.sendCommand(actor, { type: 'GENERATED' }, { name: 'timer.generated' });
+  await generated.finished;
+  clock.increment(10);
+  await tracing.waitForBookkeeping();
+  expect(timerOperationSpans().map((span) => span.links[0]?.context.spanId)).toEqual([
+    numeric.spanId,
+    generated.spanId,
+  ]);
+  expectEmpty(tracing, actor);
+});
+
+it('matches each registration by recipient, delay and ID, not by order', async () => {
+  const tracing = new XStateTracing(tracer, { timerPolicy: { mode: 'new-linked-operation' } });
+  const clock = new SimulatedClock(),
+    event = Object.freeze({ type: 'FIRE' });
+  const worker = setup({}).createMachine({});
+  // Schedules and cancels the same event directly, before the deferred
+  // actions register natively. A wrong match would cancel their record.
+  const scheduleAndCancel =
+    (delay: number, id: string) =>
+    ({ self }: { self: AnyActorRef }) => {
+      self.system.scheduler.schedule(self, self, event, delay, id);
+      self.system.scheduler.cancel(self, id);
+    };
+  using actor = createTestActor(
+    setup({ actors: { worker } }).createMachine({
+      context: ({ spawn }) => ({ worker: spawn('worker', { id: 'worker' }) }),
+      on: {
+        RUN: {
+          actions: [
+            raise(event, { delay: 30, id: 'a' }),
+            raise(event, { delay: 10, id: 'b' }),
+            sendTo(({ context }) => context.worker, event, { delay: 20, id: 'c' }),
+            scheduleAndCancel(15, 'a'), // differs from the first raise in delay only
+            scheduleAndCancel(10, 'x'), // from the second raise in ID only
+            scheduleAndCancel(20, 'c'), // from the sendTo in recipient only
+          ],
+        },
+      },
+    }),
+    { inspect: tracing.inspect, clock },
+  ).start();
+  const origin = tracing.sendCommand(actor, { type: 'RUN' }, { name: 'timer.criteria' });
+  await origin.finished;
+  clock.increment(30);
+  await tracing.waitForBookkeeping();
+  expect(
+    timerOperationSpans().map((span) => [
+      span.attributes['actorium.xstate.timer.action'],
+      span.attributes['actorium.xstate.timer.delay_ms'],
+      span.links[0]?.context.spanId,
+    ]),
+  ).toEqual([
+    ['xstate.raise', 10, origin.spanId],
+    ['xstate.sendTo', 20, origin.spanId],
+    ['xstate.raise', 30, origin.spanId],
+  ]);
+  expectEmpty(tracing, actor);
+});
+
+it.each(['native schedule', 'clock delegation'] as const)(
+  'releases the claimed registration when scheduling fails: %s',
+  async (mode) => {
+    const simulated = new SimulatedClock(),
+      clock = {
+        setTimeout: vi.fn(simulated.setTimeout.bind(simulated)),
+        clearTimeout: vi.fn(simulated.clearTimeout.bind(simulated)),
+      },
+      failure = new Error('schedule failed'),
+      diagnostic = vi.fn(),
+      event = { type: 'FIRE' };
+    const tracing = new XStateTracing(tracer, {
+      timerPolicy: { mode: 'new-linked-operation' },
+      onDiagnostic: diagnostic,
+    });
+    let caught: unknown;
+    let received = 0;
+    using actor = createTestActor(
+      setup({}).createMachine({
+        on: {
+          RUN: {
+            actions: [
+              raise(event, { delay: 10, id: 'timer' }),
+              // Claims the raise's registration before its deferred schedule.
+              ({ self }) => {
+                if (mode === 'native schedule') {
+                  clock.setTimeout.mockImplementationOnce(() => {
+                    throw failure;
+                  });
+                } else Object.defineProperty(clock, 'setTimeout', { writable: false });
+                try {
+                  self.system.scheduler.schedule(self, self, event, 10, 'timer');
+                } catch (error) {
+                  caught = error;
+                } finally {
+                  Object.defineProperty(clock, 'setTimeout', { writable: true });
+                }
+              },
+            ],
+          },
+          FIRE: { actions: () => received++ },
+        },
+      }),
+      { inspect: tracing.inspect, clock },
+    ).start();
+    await expect(
+      tracing.sendCommand(actor, { type: 'RUN' }, { name: 'timer.failed' }).finished,
+    ).resolves.toEqual({ outcome: 'completed', hadError: false });
+    if (mode === 'native schedule') {
+      expect(caught).toBe(failure);
+      expect(diagnostic).not.toHaveBeenCalled();
+    } else {
+      expect(caught).toBeInstanceOf(TypeError);
+      expect(diagnostic).toHaveBeenCalledExactlyOnceWith({ phase: 'scheduler', error: caught });
+    }
+    // The deferred raise still schedules natively, with nothing left to claim.
+    expectReleased(tracing, actor);
+    simulated.increment(10);
+    await tracing.waitForBookkeeping();
+    expect(received).toBe(1);
+    expect(timerOperationSpans()).toHaveLength(0);
+    expectReleased(tracing, actor);
+  },
+);

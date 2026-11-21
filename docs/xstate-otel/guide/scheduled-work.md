@@ -43,9 +43,11 @@ application reply or the actor's snapshot to wait for delayed business work.
 Setting any policy, including `untraced`, requires a clock and scheduler the
 integration can wrap: XState's stock clock or a mutable `SimulatedClock`.
 Unsupported methods throw a `TypeError` from `createActor`, before the machine
-starts. Advance a `SimulatedClock` between actor calls, not inside an action.
-[Scheduler internals](../explanation/scheduler.md#requirements) has the exact
-contract for custom clocks.
+starts. A timer that fires while an action advances a `SimulatedClock` still
+starts its own linked operation, or none when untraced; it never joins the
+operation being processed. Advancing between actor calls keeps tests easier
+to read. [Scheduler internals](../explanation/scheduler.md#requirements) has
+the exact contract for custom clocks.
 
 XState's own cancellation rules apply unchanged: when two pending timers share
 an ID, cancelling the ID reaches only the newer one. Use distinct IDs for

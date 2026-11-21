@@ -22,7 +22,8 @@ export interface TimerRegistration {
   readonly policy: Readonly<TimerPolicy>;
   readonly actionType: TimerPolicyArgs['actionType'];
   readonly delayMs: number;
-  readonly id: string | undefined;
+  /** The raw action ID XState passes to `scheduler.schedule`, whatever its type. */
+  readonly id: unknown;
   registration: TimerRegistrationQueue | undefined;
   previous: TimerRegistration | undefined;
   next: TimerRegistration | undefined;
@@ -61,12 +62,13 @@ class TimerRegistrationQueue {
     this.size--;
   }
 
-  find(target: AnyActorRef, delay: number, id: string | undefined): TimerRegistration | undefined {
+  find(target: AnyActorRef, delay: number, id: unknown): TimerRegistration | undefined {
     for (let timer = this.first; timer; timer = timer.next) {
+      // Object.is: XState schedules a NaN delay like any other number.
       if (
         (timer.recipient === undefined || timer.recipient === target) &&
-        timer.delayMs === delay &&
-        timer.id === id
+        Object.is(timer.delayMs, delay) &&
+        Object.is(timer.id, id)
       ) {
         return timer;
       }
@@ -192,7 +194,7 @@ export class TimerIntegration {
       policy,
       actionType,
       delayMs: details.delayMs,
-      id: typeof params.id === 'string' ? params.id : undefined,
+      id: params.id,
       registration: undefined,
       previous: undefined,
       next: undefined,
@@ -252,7 +254,7 @@ export class TimerIntegration {
     target: AnyActorRef,
     event: AnyEventObject,
     delay: number,
-    id: string | undefined,
+    id: unknown,
   ): TimerRegistration | undefined {
     // Deferred actions register in order. Search only this actor/event's
     // unregistered actions, never already pending timers or other actors.

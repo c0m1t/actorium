@@ -26,4 +26,4 @@ const machine = setup({ actors: { save } }).createMachine({
 const clock = new SimulatedClock();
 const actor = createActor(machine, { clock, inspect: tracing.inspect }).start();
 await tracing.sendCommand(actor, { type: 'EDIT' }, { name: 'editor.edit' }).finished;
-clock.increment(500); // advance between actor calls, never inside an action
+clock.increment(500); // the debounce timer fires as editor.autosave
