@@ -50,6 +50,19 @@ export interface ErrorDetails {
   attributes?: Attributes;
 }
 
+/** Arguments of `operationAttributes`. */
+export interface OperationAttributesArgs {
+  actor: AnyActorRef;
+  event: AnyEventObject;
+}
+
+/** Arguments of `workAttributes`. */
+export interface WorkAttributesArgs {
+  name: string;
+  input: unknown;
+  self: AnyActorRef;
+}
+
 export interface XStateTracingOptions extends LifecycleOptions {
   /**
    * Prefix for every attribute, span-event and span name this package emits;
@@ -68,8 +81,8 @@ export interface XStateTracingOptions extends LifecycleOptions {
   operationSpanKind?: SpanKind;
   workSpanKind?: SpanKind;
   commonAttributes?: Attributes;
-  operationAttributes?: (args: { actor: AnyActorRef; event: AnyEventObject }) => Attributes;
-  workAttributes?: (args: { name: string; input: unknown; self: AnyActorRef }) => Attributes;
+  operationAttributes?: (args: OperationAttributesArgs) => Attributes;
+  workAttributes?: (args: WorkAttributesArgs) => Attributes;
 }
 
 export interface CreateXStateTracingOptions extends XStateTracingOptions {

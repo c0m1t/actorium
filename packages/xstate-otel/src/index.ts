@@ -7,6 +7,7 @@ export type {
   CreateXStateTracingOptions,
   ErrorDetails,
   FromPromiseOptions,
+  OperationAttributesArgs,
   OperationOutcome,
   OperationResult,
   OperationTrace,
@@ -16,5 +17,6 @@ export type {
   TelemetryDiagnostic,
   TimerPolicy,
   TimerPolicyArgs,
+  WorkAttributesArgs,
   XStateTracingOptions,
 } from './types.js';

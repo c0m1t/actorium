@@ -29,5 +29,8 @@ OpenTelemetry code and `src/xstate/` the only private XState access. `scripts/` 
 - Callback inputs are `*Args`, option bags `<Function>Options`. A command enters through
   `sendCommand`; an operation is the traced unit a command or timer starts; work is a traced
   Promise actor's finite work. Use the terms the docs glossary defines.
+  Callbacks with several inputs receive one `*Args` object; a single-value callback may take it
+  positionally. Option properties are nouns; boolean switches may be verb phrases such as
+  `recordMicrosteps`.
 - `tests/public-api.test.ts` snapshots the published declarations. Update that snapshot only for
   a deliberate API change and say so in the PR.
