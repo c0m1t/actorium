@@ -31,8 +31,10 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Pushes made with GITHUB_TOKEN start no workflows, so start CI and the
-  # title check on the release PR's branch to give it the required checks.
+  # Pushes made with GITHUB_TOKEN start no workflows, so start CI, the title
+  # check and the compatibility check on the release PR's branch. The release
+  # PR changes files compat's path filter matches, but its own pushes never
+  # trigger it.
   release-pr-ci:
     needs: release-please
     if: needs.release-please.outputs.prs_created == 'true'
@@ -46,6 +48,7 @@ jobs:
     steps:
       - run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
       - run: gh workflow run pr-title.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f pr="$PR"
+      - run: gh workflow run compat.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
   publish:
     needs: release-please
