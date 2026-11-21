@@ -30,7 +30,7 @@ export interface ShouldTraceArgs<TInput> {
     readonly parent: AnyActorRef | undefined;
 }
 export interface TelemetryDiagnostic {
-    readonly phase: 'errorDetails' | 'operationAttributes' | 'workAttributes' | 'shouldTrace' | 'timerPolicy' | 'resolveParentActor' | 'scheduler' | 'unassociatedRootError' | 'associatedRootError';
+    readonly phase: 'errorDetails' | 'operationAttributes' | 'workAttributes' | 'shouldTrace' | 'timerPolicy' | 'resolveParentActor' | 'scheduler' | 'tracer' | 'unassociatedRootError' | 'associatedRootError';
     readonly error: unknown;
 }
 /** Options read by the lifecycle runtime. Telemetry presentation options live with the backend. */
