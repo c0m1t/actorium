@@ -68,6 +68,11 @@ export function isEventObject(value: unknown): value is AnyEventObject {
   );
 }
 
+/** Whether an event is XState's init event. Untyped callers can send any value. */
+export function isInitEvent(event: unknown): boolean {
+  return isEventObject(event) && event.type === 'xstate.init';
+}
+
 export function asActorRefLike(value: unknown): ActorRefLike | undefined {
   const candidate = asRecord(value);
   return candidate &&

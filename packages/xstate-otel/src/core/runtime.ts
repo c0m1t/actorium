@@ -9,10 +9,15 @@ import {
 import {
   actorParent,
   asActorRefLike,
+  isInitEvent,
   microstepStateValue,
   observeRootStop,
 } from '../xstate/actors.js';
-import { MirroredMailboxQueue, type MirroredMailboxEntry } from './mirrored-mailbox-queue.js';
+import {
+  isSameEvent,
+  MirroredMailboxQueue,
+  type MirroredMailboxEntry,
+} from './mirrored-mailbox-queue.js';
 import type { Diagnostics } from './diagnostics.js';
 import type { ActorOperation, WorkRegistration, Operation } from './operation.js';
 import { TimerIntegration, type TimerRegistration } from './timers.js';
@@ -79,8 +84,12 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
   private readonly lifecycleChecks = new WeakSet<AnyActorRef>();
   private readonly terminalActors = new WeakSet<AnyActorRef>();
   private readonly timers: TimerIntegration;
-  /** Commands waiting for the matching, synchronously emitted @xstate.event. */
-  private readonly pendingCommands = new WeakMap<object, PendingCommand[]>();
+  /**
+   * Commands waiting for the matching, synchronously emitted @xstate.event.
+   * Keyed by the sent value, which untyped callers need not make an object;
+   * records leave when their sendCommand returns.
+   */
+  private readonly pendingCommands = new Map<unknown, PendingCommand[]>();
   private readonly actorOperations = new WeakMap<ActorRefLike, ActorOperation>();
   private readonly actorWorkRegistrations = new WeakMap<AnyActorRef, WorkRegistration>();
 
@@ -187,7 +196,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
         // An explicit command always owns its event, whatever its type.
         // XState creates its own init event object, so it never matches one.
         const command = this.shiftPendingCommand(inspection.event, inspection.actorRef);
-        const nativeInit = !command && inspection.event.type === 'xstate.init';
+        const nativeInit = !command && isInitEvent(inspection.event);
         if (nativeInit) {
           this.startedActors.add(inspection.actorRef);
         }
@@ -231,7 +240,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
             ? timer
               ? this.operationForTimer(inspection.actorRef as AnyActorRef, inspection.event, timer)
               : undefined
-            : inspection.event.type === 'xstate.init'
+            : nativeInit
               ? this.actorOperations.get(inspection.actorRef)?.operation
               : this.operationForIncomingEvent(inspection.event, inspection.sourceRef));
         if (timer) {
@@ -579,7 +588,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     }
 
     const queue = this.queued.get(actor) ?? new MirroredMailboxQueue();
-    if (event.type === 'xstate.init') {
+    if (isInitEvent(event)) {
       // XState runs init ahead of events accepted before start(). Make the
       // actual init processing active, then restore the original mailbox head when
       // its snapshot settles. Queued commands cannot own startup work.
@@ -597,7 +606,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
   ): MirroredMailboxEntry | undefined {
     const current = this.processing.get(actor);
 
-    if (current?.event !== event) {
+    if (!current || !isSameEvent(current.event, event)) {
       // Reconcile an out-of-order snapshot by exact event identity without
       // advancing an unrelated mailbox head.
       const queue = this.queued.get(actor);
@@ -652,7 +661,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     if (!current) {
       return undefined;
     }
-    if (current.event === event) {
+    if (isSameEvent(current.event, event)) {
       return current.operation;
     }
 
