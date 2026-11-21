@@ -19,6 +19,7 @@
 | Target actor failure                        | `failed`; XState's native error reporting is unchanged                                               |
 | Command to a terminal or unobserved actor   | Sent natively; see [outcomes](../reference/outcomes.md)                                              |
 | Promise stopped by leaving its state        | Signal aborted, work span `cancelled`, operation `cancelled`                                         |
+| Promise orphaned by a failed actor          | [Detached](../guide/promise-work.md#orphaned-work): the operation stops waiting for it               |
 | Delay of `0`                                | Still a timer, not an immediate relay                                                                |
 | Another inspector throws before delivery    | The undelivered event's entry is [dropped and reported](model.md#_2-count-every-event)               |
 

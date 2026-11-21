@@ -82,6 +82,28 @@ A rejection marks the work span `ERROR` with an exception event and sets the
 command's `hadError`. If the machine handles `onError`, the command can still
 finish `completed`. See [outcomes and errors](../reference/outcomes.md).
 
+## Orphaned work
+
+XState doesn't stop the children of an actor that errors, so their Promise
+work keeps running. The exception is a machine failed by an invoked actor's
+unhandled error: XState stops its other children, and their work is cancelled
+like any stopped work. When an actor fails, tracing detaches the work still
+running below it whose result can't usefully reach its owner: work the failed actor
+invoked, whose result goes to a dead actor, and work deeper in its subtree
+for an operation that targets the failed actor, which never waits for a
+surviving child. The operation stops waiting for it, and the work's result
+doesn't change the operation's outcome or `hadError`; an operation that
+targets the failed actor ends [`failed`](../reference/outcomes.md). The
+signal is not aborted. Other work of a surviving child machine is still
+handed back to that child and traced as usual.
+
+Work the operation started outside the failed actor's subtree, such as in its
+parent, isn't orphaned: the operation waits for it before it ends.
+
+The work span gets `work.orphaned: true` and stays open until the Promise
+settles, then records its result like any other work span. A rejection marks
+only the work span `ERROR`.
+
 ## Only finite work
 
 Wrap work with a clear end. Long-lived actors such as subscriptions, pollers

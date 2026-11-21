@@ -299,6 +299,10 @@ class WorkSpan implements WorkTelemetry {
     this.span.setAttribute(this.backend.keys.workOutcome, 'cancelled');
   }
 
+  orphaned(): void {
+    this.span.setAttribute(this.backend.keys.workOrphaned, true);
+  }
+
   recordFailure(error: unknown, isEnded: () => boolean): boolean {
     return this.backend.recordFailure(this.span, error, isEnded);
   }

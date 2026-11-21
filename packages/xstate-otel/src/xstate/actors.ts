@@ -16,6 +16,14 @@ export function actorParent(actor: ActorRefLike): ActorRefLike | undefined {
   return (actor as ActorRefLike & { _parent?: ActorRefLike })._parent;
 }
 
+/** The children a machine snapshot lists; other snapshots list none. */
+export function snapshotChildren(actor: AnyActorRef): AnyActorRef[] {
+  const children = asRecord(asRecord(actor.getSnapshot())?.children);
+  return children
+    ? Object.values(children).filter((child): child is AnyActorRef => !!asActorRefLike(child))
+    : [];
+}
+
 export function actorClock(actor: AnyActorRef): TracingClock {
   // Native Actor.clock is public; actor refs expose a narrower interface.
   return (actor as AnyActorRef & { clock: TracingClock }).clock;

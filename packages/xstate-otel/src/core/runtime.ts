@@ -12,6 +12,7 @@ import {
   isInitEvent,
   microstepStateValue,
   observeRootStop,
+  snapshotChildren,
 } from '../xstate/actors.js';
 import {
   isSameEvent,
@@ -92,6 +93,8 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
   private readonly pendingCommands = new Map<unknown, PendingCommand[]>();
   private readonly actorOperations = new WeakMap<ActorRefLike, ActorOperation>();
   private readonly actorWorkRegistrations = new WeakMap<AnyActorRef, WorkRegistration>();
+  /** Open operations by target actor; an operation leaves its set when it finishes. */
+  private readonly targetOperations = new WeakMap<AnyActorRef, Set<Operation>>();
 
   /** Every mirrored mailbox entry is recorded, including entries that are not traced. */
   private readonly processing = new WeakMap<ActorRefLike, MirroredMailboxEntry>();
@@ -308,6 +311,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
         // A snapshot closes the processing of one mirrored event (one macrostep).
         if (operation && !operation.ended) {
           operation.pendingEventCount = Math.max(0, operation.pendingEventCount - 1);
+          if (inspection.actorRef === operation.targetActor) operation.targetHandled = true;
 
           this.maybeEndOperation(operation);
         }
@@ -457,8 +461,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
           if (signal.aborted && isAbortError(error)) {
             work.cancelled();
           } else {
-            operation.hadError = true;
-            this.recordFailure(operation, work, error, () => registration.spanEnded);
+            this.recordWorkFailure(registration, error);
           }
         }
         // End the work span when the Promise work itself ends, but DO NOT
@@ -518,11 +521,15 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
       errorCount: 0,
       terminalRecipientEvents: 0,
       targetFailed: false,
+      targetHandled: false,
       finished,
       resolveFinished,
     };
 
     telemetry.identify(operation.id);
+    const targeting = this.targetOperations.get(actor) ?? new Set<Operation>();
+    targeting.add(operation);
+    this.targetOperations.set(actor, targeting);
     return operation;
   }
 
@@ -534,7 +541,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
       const source = sourceRef as AnyActorRef;
 
       // onDone/onError from a traced finite child.
-      const childOperation = this.actorWorkRegistrations.get(source)?.operation;
+      const childOperation = this.attachedWorkRegistration(source)?.operation;
       if (childOperation) {
         return childOperation;
       }
@@ -828,7 +835,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     const operation =
       current?.operation ??
       this.actorOperations.get(actor)?.operation ??
-      this.actorWorkRegistrations.get(actor)?.operation;
+      this.attachedWorkRegistration(actor)?.operation;
     const rootErrorPhase = this.rootActors.has(actor)
       ? operation && !operation.ended
         ? 'associatedRootError'
@@ -850,18 +857,75 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
       this.setActorOperation(actor, operation);
     }
 
+    this.failTargetOperations(actor, error);
+
     // XState clears its mailbox when an actor errors. Close our mirrored
     // entries and timers too, marking later queued commands as
     // cancelled.
     this.cancelMirroredEntries(actor);
     this.timers.cancel(actor);
     this.stoppedActors.add(actor);
+    this.detachOrphanedWork(actor);
     this.scheduleBookkeeping(() => {
       this.clearActorOperation(actor);
       this.releaseWorkRegistration(actor, 'error', error);
     });
     if (rootErrorPhase) {
       this.diagnostics.report({ phase: rootErrorPhase, error });
+    }
+  }
+
+  /**
+   * Every other open operation aimed at a failed actor fails too, including
+   * one that waits only for work. A command still queued in its mailbox and
+   * never handled is discarded by XState and ends cancelled; one whose event
+   * the target already handled, or with running work, fails even when a
+   * follow-up of its own is still queued. An operation with nothing left
+   * pending has already settled; its end is only scheduled.
+   */
+  private failTargetOperations(actor: AnyActorRef, error: unknown): void {
+    const queued = new Set<Operation | undefined>();
+    for (const entry of this.queued.get(actor) ?? []) queued.add(entry.operation);
+    for (const operation of this.targetOperations.get(actor) ?? []) {
+      if (
+        queued.has(operation) &&
+        !operation.targetHandled &&
+        operation.workRegistrations.size === 0
+      ) {
+        continue;
+      }
+      if (operation.pendingEventCount === 0 && operation.workRegistrations.size === 0) continue;
+      operation.hadError = true;
+      operation.targetFailed = true;
+      this.recordFailure(operation, operation.telemetry, error, () => operation.ended);
+      this.maybeEndOperation(operation);
+    }
+  }
+
+  /**
+   * XState doesn't stop the descendants of an actor that errors, except when
+   * an invoked actor's unhandled error fails a machine: it then stops the
+   * machine's other children, which are no longer active here. Detach the
+   * traced work below it whose completion cannot usefully reach its owner:
+   * work invoked by the failed actor, whose relay goes to a dead actor, and
+   * deeper work of an operation that targets the failed actor, which never
+   * waits for a surviving subtree. Work the operation started outside the
+   * failed actor's subtree stays attached. Its operation stops waiting for it, and the work's
+   * result doesn't change the operation; the work span stays open and records
+   * that result when it settles. Other work of a surviving descendant is still handed
+   * back to it.
+   */
+  private detachOrphanedWork(failed: AnyActorRef, parent = failed): void {
+    for (const child of snapshotChildren(parent)) {
+      if (child.getSnapshot().status !== 'active') continue;
+      const registration = this.attachedWorkRegistration(child);
+      if (registration && (parent === failed || registration.operation.targetActor === failed)) {
+        registration.detached = true;
+        if (!registration.spanEnded) registration.telemetry.orphaned();
+        registration.operation.workRegistrations.delete(child);
+        this.maybeEndOperation(registration.operation);
+      }
+      this.detachOrphanedWork(failed, child);
     }
   }
 
@@ -914,11 +978,17 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
       operation,
       telemetry,
       spanEnded: false,
+      detached: false,
     };
 
     operation.workRegistrations.add(actor);
     this.actorWorkRegistrations.set(actor, registration);
     return registration;
+  }
+
+  private attachedWorkRegistration(actor: AnyActorRef): WorkRegistration | undefined {
+    const registration = this.actorWorkRegistrations.get(actor);
+    return registration?.detached ? undefined : registration;
   }
 
   private endWorkSpan(actor: AnyActorRef): void {
@@ -943,13 +1013,17 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
       if (status === 'stopped') {
         telemetry.cancelled();
       } else if (status === 'error') {
-        this.recordFailure(operation, telemetry, error, () => registration.spanEnded);
+        this.recordWorkFailure(registration, error);
       }
       if (!registration.spanEnded) {
         registration.spanEnded = true;
         telemetry.end();
       }
     }
+
+    this.actorWorkRegistrations.delete(actor);
+    // Detached work no longer belongs to its operation, which may have ended.
+    if (registration.detached) return;
 
     if (status === 'stopped') {
       operation.cancelled = true;
@@ -959,8 +1033,18 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     }
 
     operation.workRegistrations.delete(actor);
-    this.actorWorkRegistrations.delete(actor);
     this.maybeEndOperation(operation);
+  }
+
+  /** Records a work failure; only attached work changes its operation. */
+  private recordWorkFailure(registration: WorkRegistration, error: unknown): void {
+    const { operation, telemetry } = registration;
+    if (registration.detached) {
+      telemetry.recordFailure(error, () => registration.spanEnded);
+      return;
+    }
+    operation.hadError = true;
+    this.recordFailure(operation, telemetry, error, () => registration.spanEnded);
   }
 
   private maybeEndOperation(operation: Operation): void {
@@ -1027,6 +1111,9 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     }
 
     operation.ended = true;
+    const targeting = this.targetOperations.get(operation.targetActor);
+    targeting?.delete(operation);
+    if (targeting?.size === 0) this.targetOperations.delete(operation.targetActor);
     for (const actor of operation.associatedActors) {
       this.clearActorOperation(actor);
     }

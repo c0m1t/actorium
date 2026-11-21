@@ -8,9 +8,9 @@ safe.
 
 | `outcome`         | Meaning                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `completed`       | All of the operation's counted event processing and traced Promise work finished                                                                                           |
+| `completed`       | All of the operation's counted event processing and traced Promise work finished; [orphaned work](../guide/promise-work.md#orphaned-work) isn't waited for                 |
 | `cancelled`       | Accepted, tracked work was stopped or discarded: commands queued behind an event that errored the target, processing interrupted by a stop, or traced Promise work stopped |
-| `failed`          | The target actor errored, or `actor.send` threw (the error is rethrown)                                                                                                    |
+| `failed`          | The target actor errored while handling the operation's event or later, before the operation ended, or `actor.send` threw (the error is rethrown)                          |
 | `target_terminal` | When the send was attempted, the target was already known to be terminal                                                                                                   |
 | `unobserved`      | The runtime couldn't link the send to counted processing, and didn't find the target terminal. The actor may still have processed it                                       |
 
@@ -71,7 +71,9 @@ A failed Promise always marks its own work span `ERROR`.
 The target actor is the actor passed to `sendCommand`, or the target of a
 timer operation. It need not be a root actor. `operation.had_error` and
 `operation.error_count` record the same information on the span; the count
-includes every failed traced span, so recovered failures stay visible.
+includes every failed traced span except
+[orphaned work](../guide/promise-work.md#orphaned-work), so recovered failures
+stay visible.
 
 A cancelled Promise is not a failure: its span records
 `work.outcome: cancelled` without an exception. An `AbortError` that the

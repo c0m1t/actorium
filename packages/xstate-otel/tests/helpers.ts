@@ -145,6 +145,7 @@ export interface RuntimeInternals {
   pendingCommands: WeakMap<object, unknown>;
   actorOperations: WeakMap<object, unknown>;
   actorWorkRegistrations: WeakMap<object, unknown>;
+  targetOperations: WeakMap<object, unknown>;
   observedActors: WeakSet<object>;
   rootActors: WeakSet<object>;
   lifecycleChecks: WeakSet<object>;
@@ -163,6 +164,7 @@ const perActorTables = [
   'pendingCommands',
   'actorOperations',
   'actorWorkRegistrations',
+  'targetOperations',
   'timersByActor',
   'timerRegistrations',
 ] as const;

@@ -38,7 +38,14 @@ operation and has a work span.
 
 **Work registration.** What keeps an operation open for a traced Promise
 actor. It can outlive the work span: it is released when the runtime
-reconciles the actor as terminal, including by a stop.
+reconciles the actor as terminal, including by a stop. Orphaned work is
+detached from its operation instead.
+
+**Orphaned work.** A traced Promise actor that keeps running after an actor
+failed, when its result can't usefully reach its owner: the failed actor
+invoked it, or it runs below the failed actor for an operation that targets
+it. See
+[orphaned work](../guide/promise-work.md#orphaned-work).
 
 **Completion handoff.** XState relaying a traced Promise actor's done or error
 notification to its parent. The work registration keeps the actor linked to
