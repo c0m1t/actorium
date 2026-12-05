@@ -46,6 +46,12 @@ handle its `sendBack` event in the parent with an action that sends a command.
 Do not add a second command for a reply that already belongs to a traced
 request/reply chain.
 
+A command [links to the span that is active](../guide/commands.md#link-or-child)
+when it is sent. A message can arrive while an unrelated span is active, for
+example when an in-process test service pushes it during an HTTP request. Pass
+`parentContext: ROOT_CONTEXT` for a source that is not a request, unless you
+want that link.
+
 ## Restarts and recovery
 
 Live spans and the runtime's associations are in memory only. After a restart,

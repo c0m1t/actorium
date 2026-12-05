@@ -35,9 +35,11 @@ ended cannot reopen it.
 
 ## Choose which children to trace
 
-`shouldTrace` runs once when the Promise starts, before the implementation,
-with `{ name, input, self, parent }`. Returning `false` omits that child's span;
-the business work runs unchanged and no longer keeps the command open.
+`shouldTrace` runs once when a Promise that would be traced starts, before the
+implementation, with `{ name, input, self, parent }`. Returning `false` omits
+that child's span; the business work runs unchanged and no longer keeps the
+command open. It doesn't run for a Promise created outside traced processing,
+which is never traced.
 
 <<< @/snippets/should-trace.ts
 
