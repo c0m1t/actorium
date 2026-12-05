@@ -23,21 +23,44 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A pull request's runs share a group, so a new push cancels its superseded run. Every other
+  # run gets its own group: a group keeps one pending run and a newly queued run replaces it, so
+  # a shared group could drop a pending push or scheduled run. A cancelled scheduled run
+  # opens no issue.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # Row labels come from the script, so the matrix cannot drift from it.
+  rows:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          cache: true
+          require-lockfile: true
+      # --silent keeps pnpm's own output out of stdout, which is only the JSON.
+      - id: list
+        run: |
+          matrix=$(pnpm --silent --filter @actorium/xstate-otel run test:compatibility --list)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   matrix:
+    needs: rows
     name: xstate ${{ matrix.xstate }} × api ${{ matrix.api }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      # Row labels of packages/xstate-otel/scripts/check-compatibility.mjs.
-      matrix:
-        xstate: ['5.33.0', pinned, latest]
-        api: ['1.9.0', latest]
+      matrix: ${{ fromJSON(needs.rows.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +77,7 @@ jobs:
   # A failed scheduled run notifies only whoever last edited the cron, so
   # report it in one issue that later failures comment on.
   report:
-    needs: matrix
+    needs: [rows, matrix]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

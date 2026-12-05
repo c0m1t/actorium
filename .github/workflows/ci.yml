@@ -11,11 +11,14 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A pull request's runs share a group, so a new push cancels its superseded run. Every other
+  # run gets its own group: a group keeps one pending run and a newly queued run replaces it, so
+  # a shared group could drop a pending push or dispatched run.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # Node from devEngines.runtime in package.json: the engines.node floor.
+  # Runs on the Node pinned in devEngines.runtime in package.json.
   check:
     name: check
     runs-on: ubuntu-latest

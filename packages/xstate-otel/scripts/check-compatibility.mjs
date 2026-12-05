@@ -53,12 +53,16 @@ const matrix = {
 
 function usage() {
   const labels = (name) => Object.keys(matrix[name]).join('|');
-  return `Usage: pnpm run test:compatibility [--xstate ${labels('xstate')}] [--api ${labels('@opentelemetry/api')}] [--report path]`;
+  return `Usage: pnpm run test:compatibility [--xstate ${labels('xstate')}] [--api ${labels('@opentelemetry/api')}] [--report path] | --list`;
 }
 
 function parseOptions(args) {
-  const options = { xstate: undefined, api: undefined, report: undefined };
   args = args.filter((arg) => arg !== '--');
+  // The workflow builds its job matrix from these labels.
+  if (args.length === 1 && args[0] === '--list') {
+    return { list: true };
+  }
+  const options = { xstate: undefined, api: undefined, report: undefined };
   while (args.length) {
     const flag = args.shift();
     const value = args.shift();
@@ -128,6 +132,15 @@ async function installed(packageRoot, row) {
 
 async function main() {
   const options = parseOptions(process.argv.slice(2));
+  if (options.list) {
+    console.log(
+      JSON.stringify({
+        xstate: Object.keys(matrix.xstate),
+        api: Object.keys(matrix['@opentelemetry/api']),
+      }),
+    );
+    return;
+  }
   const report = { node: process.version, rows: [], passed: false };
   const seen = new Set();
   try {
