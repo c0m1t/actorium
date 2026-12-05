@@ -76,6 +76,11 @@ runs, if the actor is handling traced work; otherwise it just calls it. It does
 not keep the operation open. XState does not await async actions, so put
 asynchronous work in an invoked `tracing.fromPromise`.
 
+An action runs in whatever context is active when XState runs it, not in the
+operation's context. A [command](commands.md#link-or-child) sent from an
+action therefore links to the command being handled only when it is sent
+inside `withActiveOperation`.
+
 ## Combining inspectors
 
 Pass one inspector to `createActor` and fan out to other tools. Keep the
