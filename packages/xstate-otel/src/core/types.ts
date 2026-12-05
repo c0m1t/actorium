@@ -38,7 +38,8 @@ export interface TelemetryDiagnostic {
     | 'scheduler'
     | 'tracer'
     | 'unassociatedRootError'
-    | 'associatedRootError';
+    | 'associatedRootError'
+    | 'mailboxDrift';
   readonly error: unknown;
 }
 

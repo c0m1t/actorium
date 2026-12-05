@@ -711,6 +711,33 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
     this.scheduleBookkeeping(() => {
       this.lifecycleChecks.delete(actor);
       this.reconcileActorLifecycle(actor);
+      this.dropUndeliveredEntries(actor);
+    });
+  }
+
+  /**
+   * XState runs a started actor's mailbox to completion within the send, so
+   * in a microtask a started, active actor has nothing left to process.
+   * Entries still mirrored then were never delivered, for example because a
+   * later inspector threw between this inspection and the delivery. Left in
+   * place, a stale head would own every later event's processing.
+   */
+  private dropUndeliveredEntries(actor: AnyActorRef): void {
+    const entries = (this.processing.has(actor) ? 1 : 0) + (this.queued.get(actor)?.length ?? 0);
+    if (
+      entries === 0 ||
+      !this.startedActors.has(actor) ||
+      this.terminalActors.has(actor) ||
+      actor.getSnapshot().status !== 'active'
+    ) {
+      return;
+    }
+    this.cancelMirroredEntries(actor);
+    this.diagnostics.report({
+      phase: 'mailboxDrift',
+      error: new Error(
+        `Dropped ${entries} mirrored mailbox ${entries === 1 ? 'entry' : 'entries'} that XState did not deliver to actor "${actor.id}"`,
+      ),
     });
   }
 

@@ -59,6 +59,13 @@ entry would make B the owner of the untraced event's work. The
 [ordering page](inspection-and-ordering.md#mailbox-ordering) shows this case
 and commands queued before `start()`.
 
+XState runs a started actor's mailbox to completion within the send, so in a
+microtask a running actor has no entries left. An entry still there was never
+delivered: an inspector added after `tracing.inspect` threw between the
+inspection and the delivery. The runtime drops it then and reports a
+`mailboxDrift` [diagnostic](../reference/configuration.md#diagnostics). Until
+that microtask, later events of that actor can lose their owner.
+
 A [relay](../reference/glossary.md#library-terms) inherits ownership from its
 source: the operation that owns the event the source actor is processing, or
 the work registration of a traced Promise actor whose done or error
