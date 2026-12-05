@@ -10,6 +10,8 @@ OpenTelemetry code and `src/xstate/` the only private XState access. `scripts/` 
   cleanup, original business errors and native XState error reporting.
 - XState and `@opentelemetry/api` are the only peers; the host owns the SDK.
 - Prefer XState public APIs. Represent uncertainty explicitly.
+- `tests/trace-scenarios.test.ts` states the span tree each scenario must produce, through the
+  public API only. Update or add a scenario with any change to what a trace shows.
 
 ## XState semantics
 
