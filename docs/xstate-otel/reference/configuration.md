@@ -59,18 +59,19 @@ Configuration callbacks, and the tracer's span start and end, run behind an
 exception boundary. When one fails, the runtime reports a `TelemetryDiagnostic`
 `{ phase, error }` and falls back, and business execution is unaffected. Diagnostics never set `hadError`.
 
-| `phase`                 | Cause                                     | Fallback                                       |
-| ----------------------- | ----------------------------------------- | ---------------------------------------------- |
-| `operationAttributes`   | The callback threw                        | Omit its attributes                            |
-| `workAttributes`        | The callback threw                        | Omit its attributes                            |
-| `shouldTrace`           | Threw or returned a non-boolean           | Trace the child                                |
-| `timerPolicy`           | Threw or returned an invalid policy       | Deliver that timer untraced                    |
-| `resolveParentActor`    | The resolver threw                        | Use the built-in resolver                      |
-| `errorDetails`          | The mapper or a detail property threw     | Record `ERROR` and the unavailable marker only |
-| `scheduler`             | The clock or scheduler cannot be wrapped  | None: `createActor` throws a `TypeError`       |
-| `tracer`                | Starting or ending a span threw           | Start: use a non-recording span. End: none     |
-| `unassociatedRootError` | A root actor failed outside any operation | Report only                                    |
-| `associatedRootError`   | A root actor failed during an operation   | Report only                                    |
+| `phase`                 | Cause                                                                                                                | Fallback                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `operationAttributes`   | The callback threw                                                                                                   | Omit its attributes                            |
+| `workAttributes`        | The callback threw                                                                                                   | Omit its attributes                            |
+| `shouldTrace`           | Threw or returned a non-boolean                                                                                      | Trace the child                                |
+| `timerPolicy`           | Threw or returned an invalid policy                                                                                  | Deliver that timer untraced                    |
+| `resolveParentActor`    | The resolver threw                                                                                                   | Use the built-in resolver                      |
+| `errorDetails`          | The mapper or a detail property threw                                                                                | Record `ERROR` and the unavailable marker only |
+| `scheduler`             | The clock or scheduler cannot be wrapped                                                                             | None: `createActor` throws a `TypeError`       |
+| `tracer`                | Starting or ending a span threw                                                                                      | Start: use a non-recording span. End: none     |
+| `unassociatedRootError` | A root actor failed outside any operation                                                                            | Report only                                    |
+| `associatedRootError`   | A root actor failed during an operation                                                                              | Report only                                    |
+| `mailboxDrift`          | A running actor kept [mirrored mailbox entries](../explanation/model.md#_2-count-every-event) XState never delivered | Drop them, as a stop does                      |
 
 Without `onDiagnostic`, diagnostics go to OpenTelemetry's `diag.warn`,
 except root failures, which XState already reports. Exceptions thrown by the
