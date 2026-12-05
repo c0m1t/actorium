@@ -28,6 +28,8 @@ const names = {
   stateValue: 'state.value',
   /** Work span: `cancelled` when the work was aborted or stopped. */
   workOutcome: 'work.outcome',
+  /** Work span: true when the work was orphaned by a failed actor; its operation stopped waiting for it. */
+  workOrphaned: 'work.orphaned',
   /** Failed spans: true when no error message or stack was available. */
   errorDetailsUnavailable: 'error.details_unavailable',
   /** Timer operation span: `xstate.raise` or `xstate.sendTo`. */

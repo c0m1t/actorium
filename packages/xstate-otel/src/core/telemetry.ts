@@ -66,6 +66,8 @@ export interface OperationTelemetry {
 export interface WorkTelemetry {
   run<T>(callback: () => T): T;
   cancelled(): void;
+  /** Marks work its operation stopped waiting for; the span stays open until the work settles. */
+  orphaned(): void;
   /** Records a failure at most once; false when skipped or ended meanwhile. */
   recordFailure(error: unknown, isEnded: () => boolean): boolean;
   end(): void;

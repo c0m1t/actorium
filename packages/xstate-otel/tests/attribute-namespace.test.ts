@@ -1,12 +1,12 @@
 import { raise, sendTo, setup, SimulatedClock, stopChild } from 'xstate';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   getTelemetryNames,
   createXStateTracing,
   DEFAULT_TELEMETRY_NAMESPACE,
   XStateTracing,
 } from '../src/index.js';
-import { expectStoppedActorWarnings, createTestActor, useTestTracer } from './helpers.js';
+import { expectStoppedActorWarnings, createTestActor, deferred, useTestTracer } from './helpers.js';
 
 const { tracer, spans, spanNames, getSpan } = useTestTracer('attribute-namespace');
 
@@ -23,8 +23,21 @@ it('emits every name under the configured namespace, and only names from the tab
     throw {};
   });
   const pending = tracing.fromPromise<string, object>('work.pending', () => new Promise(() => {}));
+  const late = deferred<string>();
+  const orphan = tracing.fromPromise<string, object>('work.orphan', () => late.promise);
+  // Fails in an action, which leaves its running work orphaned.
+  const orphaning = setup({ actors: { orphan } }).createMachine({
+    invoke: { src: 'orphan', input: {} },
+    on: {
+      BREAK: {
+        actions: () => {
+          throw new Error('child failed');
+        },
+      },
+    },
+  });
   const worker = setup({}).createMachine({});
-  const machine = setup({ actors: { ok, failing, pending, worker } }).createMachine({
+  const machine = setup({ actors: { ok, failing, pending, orphaning, worker } }).createMachine({
     context: ({ spawn }) => ({ worker: spawn('worker', { id: 'worker' }) }),
     initial: 'idle',
     on: { TICK: {} },
@@ -34,6 +47,7 @@ it('emits every name under the configured namespace, and only names from the tab
           RUN: 'running',
           FAIL: 'failing',
           WAIT: 'waiting',
+          ORPHAN: 'orphaning',
           LATER: { actions: raise({ type: 'TICK' }, { delay: 10 }) },
           DROP: {
             actions: [
@@ -46,6 +60,10 @@ it('emits every name under the configured namespace, and only names from the tab
       running: { invoke: { src: 'ok', input: () => ({}), onDone: 'idle' } },
       failing: { invoke: { src: 'failing', input: () => ({}), onError: 'idle' } },
       waiting: { invoke: { src: 'pending', input: () => ({}) }, on: { CANCEL: 'idle' } },
+      orphaning: {
+        invoke: { id: 'orphaning', src: 'orphaning', onError: 'idle' },
+        on: { BREAK: { actions: sendTo('orphaning', { type: 'BREAK' }) } },
+      },
     },
   });
   const clock = new SimulatedClock();
@@ -59,6 +77,18 @@ it('emits every name under the configured namespace, and only names from the tab
   const waiting = send('WAIT', 'wait');
   await send('CANCEL', 'cancel').finished;
   await waiting.finished;
+  const orphaned = send('ORPHAN', 'orphan');
+  await send('BREAK', 'break').finished;
+  await orphaned.finished;
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    late.resolve('late');
+    // The orphaned Promise settles outside any operation; XState warns that
+    // its completion reached the failed child.
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+  } finally {
+    warn.mockRestore();
+  }
   await send('LATER', 'later').finished;
   clock.increment(10);
   await tracing.waitForBookkeeping();
@@ -69,8 +99,10 @@ it('emits every name under the configured namespace, and only names from the tab
   ).finished;
   actor.stop();
 
-  const applicationNames = new Set(['run', 'fail', 'wait', 'cancel', 'later', 'drop', 'terminal']);
-  applicationNames.add('work.ok').add('work.failing').add('work.pending').add('app.request');
+  const applicationNames = new Set(['run', 'fail', 'wait', 'cancel', 'orphan', 'break']);
+  applicationNames.add('later').add('drop');
+  applicationNames.add('terminal').add('work.ok').add('work.failing').add('work.pending');
+  applicationNames.add('work.orphan').add('app.request');
   const emitted = new Set<string>();
   for (const span of spans()) {
     emitted.add(span.name);
