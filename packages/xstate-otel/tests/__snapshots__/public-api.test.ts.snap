@@ -70,7 +70,7 @@ export interface OperationTrace {
 export { XStateTracing, createXStateTracing } from './otel/xstate-tracing.js';
 export { getTelemetryNames, DEFAULT_TELEMETRY_NAMESPACE } from './otel/attributes.js';
 export type { TelemetryNames } from './otel/attributes.js';
-export type { CommandEvent, CreateXStateTracingOptions, ErrorDetails, FromPromiseOptions, OperationOutcome, OperationResult, OperationTrace, PromiseActorArgs, SendCommandOptions, ShouldTraceArgs, TelemetryDiagnostic, TimerPolicy, TimerPolicyArgs, XStateTracingOptions, } from './types.js';
+export type { CommandEvent, CreateXStateTracingOptions, ErrorDetails, FromPromiseOptions, OperationAttributesArgs, OperationOutcome, OperationResult, OperationTrace, PromiseActorArgs, SendCommandOptions, ShouldTraceArgs, TelemetryDiagnostic, TimerPolicy, TimerPolicyArgs, WorkAttributesArgs, XStateTracingOptions, } from './types.js';
 
 // otel/attributes.ts
 /** Default namespace for every attribute, span-event and span name this package emits. */
@@ -207,6 +207,17 @@ export interface ErrorDetails {
     /** Additional exception-event attributes; dedicated fields take precedence. */
     attributes?: Attributes;
 }
+/** Arguments of \`operationAttributes\`. */
+export interface OperationAttributesArgs {
+    actor: AnyActorRef;
+    event: AnyEventObject;
+}
+/** Arguments of \`workAttributes\`. */
+export interface WorkAttributesArgs {
+    name: string;
+    input: unknown;
+    self: AnyActorRef;
+}
 export interface XStateTracingOptions extends LifecycleOptions {
     /**
      * Prefix for every attribute, span-event and span name this package emits;
@@ -225,15 +236,8 @@ export interface XStateTracingOptions extends LifecycleOptions {
     operationSpanKind?: SpanKind;
     workSpanKind?: SpanKind;
     commonAttributes?: Attributes;
-    operationAttributes?: (args: {
-        actor: AnyActorRef;
-        event: AnyEventObject;
-    }) => Attributes;
-    workAttributes?: (args: {
-        name: string;
-        input: unknown;
-        self: AnyActorRef;
-    }) => Attributes;
+    operationAttributes?: (args: OperationAttributesArgs) => Attributes;
+    workAttributes?: (args: WorkAttributesArgs) => Attributes;
 }
 export interface CreateXStateTracingOptions extends XStateTracingOptions {
     tracer: Tracer;
