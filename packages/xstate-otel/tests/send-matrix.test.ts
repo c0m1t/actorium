@@ -679,7 +679,12 @@ describe('xstate-otel', () => {
       parent.stop();
     }
 
-    for (const variant of ['target running', 'target stopped first', 'sender stopped first']) {
+    for (const variant of [
+      'target running',
+      'target stopped first',
+      'target stopped first, fired inside a sender command',
+      'sender stopped first',
+    ]) {
       const tracing = new XStateTracing(tracer, {
         onDiagnostic: () => {},
         timerPolicy: { mode: 'new-linked-operation', name: 'timer' },
@@ -688,22 +693,34 @@ describe('xstate-otel', () => {
       const clock = new SimulatedClock();
       const sender = createActor(
         setup({}).createMachine({
-          on: { GO: { actions: sendTo(() => target.actor, { type: 'PING' }, { delay: 10 }) } },
+          on: {
+            GO: { actions: sendTo(() => target.actor, { type: 'PING' }, { delay: 10 }) },
+            ADVANCE: { actions: () => clock.increment(10) },
+          },
         }),
         { inspect: tracing.inspect, clock },
       ).start();
       await tracing.sendCommand(sender, { type: 'GO' }, { name: 'schedule' }).finished;
       const before = spansNamed('timer').length;
+      const inside = variant.endsWith('inside a sender command');
       await countingWarnings(async () => {
-        if (variant === 'target stopped first') target.stop();
+        if (variant.startsWith('target stopped first')) target.stop();
         if (variant === 'sender stopped first') sender.stop();
-        clock.increment(10);
+        if (inside) {
+          await tracing.sendCommand(sender, { type: 'ADVANCE' }, { name: 'advance' }).finished;
+        } else clock.increment(10);
         await tracing.waitForBookkeeping();
       });
       rows[`delayed sendTo, ${variant}`] = {
         timerOperations: spansNamed('timer')
           .slice(before)
           .map((span) => span.attributes[outcome]),
+        ...(inside && {
+          advance: spansNamed('advance').map((span) => [
+            span.attributes[terminalRecipientCount],
+            span.events.length,
+          ]),
+        }),
       };
       sender.stop();
       target.stop();
@@ -731,6 +748,11 @@ describe('xstate-otel', () => {
       },
       'delayed sendTo, target running': { timerOperations: ['completed'] },
       'delayed sendTo, target stopped first': { timerOperations: [] },
+      // The firing belongs to its timer, never to the command that advanced the clock.
+      'delayed sendTo, target stopped first, fired inside a sender command': {
+        timerOperations: [],
+        advance: [[undefined, 0]],
+      },
       'delayed sendTo, sender stopped first': { timerOperations: [] },
     });
   });

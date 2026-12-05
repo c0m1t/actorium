@@ -215,6 +215,11 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
             command.state = { status: 'terminal', reason: terminalReason };
             return;
           }
+          // A timer firing belongs to no running operation, even when a clock
+          // advanced inside an action delivers it.
+          if (dispatch) {
+            return;
+          }
           // A relay never changes its owning operation's outcome.
           const operation = this.operationForIncomingEvent(inspection.event, inspection.sourceRef);
           if (operation && !operation.ended) {
