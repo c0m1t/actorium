@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.1](https://github.com/c0m1t/actorium/compare/xstate-otel-v0.2.0...xstate-otel-v0.2.1) (2026-12-05)
+
+
+### Features
+
+* export named argument types for attribute callbacks ([#23](https://github.com/c0m1t/actorium/issues/23)) ([d145a3b](https://github.com/c0m1t/actorium/commit/d145a3b9eebaa6afb127073cc731830c90d805fe))
+
+
+### Bug Fixes
+
+* drop mirrored mailbox entries XState never delivered ([#33](https://github.com/c0m1t/actorium/issues/33)) ([d4937cb](https://github.com/c0m1t/actorium/commit/d4937cb22e1d0e9056f14bef4113d049e1480e41))
+* ignore invalid parent span contexts ([#29](https://github.com/c0m1t/actorium/issues/29)) ([595e4cf](https://github.com/c0m1t/actorium/commit/595e4cf7879c6cc1e653d128f953cb4e3b42913b))
+* keep native timing for synchronous throws in fromPromise ([#26](https://github.com/c0m1t/actorium/issues/26)) ([9aa9fc7](https://github.com/c0m1t/actorium/commit/9aa9fc7c99c6438e3dbd2f9415e93ded92100171))
+* keep span processor failures out of business execution ([#28](https://github.com/c0m1t/actorium/issues/28)) ([f0b7e57](https://github.com/c0m1t/actorium/commit/f0b7e57ffa80a544abb1c1b21f06c649cb173fbe))
+* let XState reject non-object command events ([#27](https://github.com/c0m1t/actorium/issues/27)) ([3aea4e3](https://github.com/c0m1t/actorium/commit/3aea4e3c00984e38e2800a3fbc844a98e9ab735c))
+* match delayed timers by raw id and delay ([#30](https://github.com/c0m1t/actorium/issues/30)) ([dbcace6](https://github.com/c0m1t/actorium/commit/dbcace6db899b848cb064421032262e6bb16b9b4))
+* settle traced Promise work in the same microtask as untraced work ([#32](https://github.com/c0m1t/actorium/issues/32)) ([f3c7042](https://github.com/c0m1t/actorium/commit/f3c704259bfeaef2aa4bd26eb6315693ebac09e2))
+
 ## [0.2.0](https://github.com/c0m1t/actorium/compare/xstate-otel-v0.1.0...xstate-otel-v0.2.0) (2026-11-21)
 
 
