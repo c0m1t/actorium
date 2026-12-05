@@ -21,6 +21,8 @@ OpenTelemetry code and `src/xstate/` the only private XState access. `scripts/` 
 - Cover cancellation, reentry, parallel and `after` cases for lifecycle or timing changes.
 - `tests/send-matrix.test.ts` pins how XState delivers a send in each target state and what the
   runtime records for it. Update it with any change to either.
+- `tests/xstate-assumptions.test.ts` pins every other XState behaviour the runtime relies on,
+  using XState alone. Add a test there with each new assumption.
 
 ## Public API
 
