@@ -6,7 +6,7 @@
 npm install @actorium/xstate-otel xstate @opentelemetry/api
 ```
 
-XState (`>=5.33.0 <6`) and `@opentelemetry/api` (`>=1.9.0 <2`) are peer
+XState (`>=5.33.3 <6`) and `@opentelemetry/api` (`>=1.9.0 <2`) are peer
 dependencies, and Node.js 24 or later is required. See
 [compatibility](../reference/compatibility.md) for the tested versions and
 for [browsers](../reference/compatibility.md#runtimes).

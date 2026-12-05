@@ -51,7 +51,7 @@
   },
   "peerDependencies": {
     "@opentelemetry/api": ">=1.9.0 <2",
-    "xstate": ">=5.33.0 <6"
+    "xstate": ">=5.33.3 <6"
   },
   "devDependencies": {
     "@opentelemetry/api": "catalog:",
