@@ -1,4 +1,5 @@
 import {
+  INVALID_SPAN_CONTEXT,
   ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
@@ -82,7 +83,7 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
 
     const automaticLink =
       relationship === 'link' && parentSpanContext ? [{ context: parentSpanContext }] : [];
-    const span = this.tracer.startSpan(
+    const span = this.startSpan(
       options.name,
       {
         kind: options.kind ?? this.options.operationSpanKind ?? SpanKind.INTERNAL,
@@ -120,7 +121,7 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
       {},
     );
 
-    const span = this.tracer.startSpan(
+    const span = this.startSpan(
       name,
       {
         kind: this.options.workSpanKind ?? SpanKind.INTERNAL,
@@ -134,6 +135,19 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
       parentContext,
     );
     return new WorkSpan(this, span, trace.setSpan(parentContext, span));
+  }
+
+  /** Host samplers, ID generators and span processors can throw; tracing stays observational. */
+  private startSpan(...args: Parameters<Tracer['startSpan']>): Span {
+    return this.diagnostics.protect(
+      'tracer',
+      () => this.tracer.startSpan(...args),
+      trace.wrapSpanContext(INVALID_SPAN_CONTEXT),
+    );
+  }
+
+  endSpan(span: Span): void {
+    this.diagnostics.protect('tracer', () => span.end(), undefined);
   }
 
   actorIdAttribute(): string | false {
@@ -261,7 +275,7 @@ class OperationSpan implements OperationTelemetry {
     if (terminalRecipientEvents > 0) {
       this.span.setAttribute(keys.operationTerminalRecipientEventCount, terminalRecipientEvents);
     }
-    this.span.end();
+    this.backend.endSpan(this.span);
   }
 }
 
@@ -289,7 +303,7 @@ class WorkSpan implements WorkTelemetry {
   }
 
   end(): void {
-    this.span.end();
+    this.backend.endSpan(this.span);
   }
 }
 

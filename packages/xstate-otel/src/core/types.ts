@@ -36,6 +36,7 @@ export interface TelemetryDiagnostic {
     | 'timerPolicy'
     | 'resolveParentActor'
     | 'scheduler'
+    | 'tracer'
     | 'unassociatedRootError'
     | 'associatedRootError';
   readonly error: unknown;
