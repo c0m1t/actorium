@@ -1,9 +1,10 @@
 name: PR title
 
 on:
-  # pull_request_target so the check also runs for forks. It reads only the
-  # title from the event and never checks out pull request code.
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it on public repositories by
+  # default. The check only reads the title, so a read-only token suffices,
+  # also for forks.
+  pull_request:
     types: [opened, edited, reopened, synchronize]
   # release.yml dispatches this for release PRs, whose GITHUB_TOKEN pushes
   # trigger no other workflow.
@@ -39,7 +40,7 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - if: github.event_name == 'pull_request_target'
+      - if: github.event_name == 'pull_request'
         uses: amannn/action-semantic-pull-request@2252a14e810aa9b85c2d560bd7070c802206ecf6 # v6.1.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
