@@ -34,6 +34,8 @@ untrusted payloads yourself.
 | `child`          | Child of the incoming span             | The caller waits for the work as part of its own |
 
 The incoming context is `parentContext`, or the active context when omitted.
+An invalid incoming span context, such as a malformed propagated header, adds
+no link.
 The relationship only shapes the trace; it does not make the caller wait. See
 [HTTP and message boundaries](../recipes/http-boundaries.md).
 

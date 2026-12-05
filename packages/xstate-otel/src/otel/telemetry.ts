@@ -80,9 +80,13 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
     const parentContext = options.parentContext ?? context.active();
     const relationship = options.relationship ?? 'link';
     const parentSpanContext = trace.getSpanContext(parentContext);
+    // An invalid span context, such as a malformed extracted header, is not linked.
+    const validParent =
+      parentSpanContext !== undefined && trace.isSpanContextValid(parentSpanContext);
+    const spanParentContext = relationship === 'child' ? parentContext : ROOT_CONTEXT;
 
     const automaticLink =
-      relationship === 'link' && parentSpanContext ? [{ context: parentSpanContext }] : [];
+      relationship === 'link' && validParent ? [{ context: parentSpanContext }] : [];
     const span = this.startSpan(
       options.name,
       {
@@ -100,12 +104,9 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
         },
         links: [...automaticLink, ...(options.links ?? [])],
       },
-      relationship === 'child' ? parentContext : ROOT_CONTEXT,
+      spanParentContext,
     );
-    const operationContext = trace.setSpan(
-      relationship === 'child' ? parentContext : ROOT_CONTEXT,
-      span,
-    );
+    const operationContext = trace.setSpan(spanParentContext, span);
     return new OperationSpan(this, span, operationContext);
   }
 
