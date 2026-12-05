@@ -22,7 +22,7 @@ import type {
   WorkTelemetry,
 } from '../core/telemetry.js';
 import type { SendCommandOptions, TracedWorkOptions, XStateTracingOptions } from '../types.js';
-import { actorId } from '../xstate/actors.js';
+import { actorId, isEventObject } from '../xstate/actors.js';
 import { getTelemetryNames, type TelemetryNames } from './attributes.js';
 
 interface FailureDetails {
@@ -94,7 +94,8 @@ export class OtelTelemetry implements TelemetryBackend<SendCommandOptions, Trace
             {},
           ),
           ...options.attributes,
-          [this.keys.operationEventType]: event.type,
+          // Untyped callers can send a value that is not an event object.
+          ...(isEventObject(event) ? { [this.keys.operationEventType]: event.type } : {}),
         },
         links: [...automaticLink, ...(options.links ?? [])],
       },

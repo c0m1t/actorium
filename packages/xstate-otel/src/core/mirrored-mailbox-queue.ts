@@ -1,6 +1,15 @@
 import type { AnyEventObject } from 'xstate';
 import type { Operation } from './operation.js';
 
+/**
+ * Event identity for the mailbox mirror and pending commands: SameValueZero,
+ * as the pending command Map keys use. Untyped callers can send `NaN`, which
+ * is not `===` to itself.
+ */
+export function isSameEvent(a: unknown, b: unknown): boolean {
+  return a === b || (Number.isNaN(a) && Number.isNaN(b));
+}
+
 export interface MirroredMailboxEntry {
   readonly event: AnyEventObject;
   readonly operation: Operation | undefined;
@@ -52,7 +61,7 @@ export class MirroredMailboxQueue implements Iterable<MirroredMailboxEntry> {
 
   removeFirst(event: AnyEventObject): MirroredMailboxEntry | undefined {
     for (const entry of this) {
-      if (entry.event === event) {
+      if (isSameEvent(entry.event, event)) {
         this.remove(entry);
         return entry;
       }
