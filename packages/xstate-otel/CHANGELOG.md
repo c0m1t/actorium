@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/c0m1t/actorium/compare/xstate-otel-v0.2.1...xstate-otel-v0.3.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* require XState 5.33.3 or later ([#39](https://github.com/c0m1t/actorium/issues/39))
+
+### Bug Fixes
+
+* end a failed target's operations without waiting for orphaned work ([#41](https://github.com/c0m1t/actorium/issues/41)) ([7f67b4d](https://github.com/c0m1t/actorium/commit/7f67b4d787523039e5cf9806cc59fa44263f47b1))
+* require XState 5.33.3 or later ([#39](https://github.com/c0m1t/actorium/issues/39)) ([eb7c7a4](https://github.com/c0m1t/actorium/commit/eb7c7a4a8034244ca1a3c576db89ad4632e72be9))
+
 ## [0.2.1](https://github.com/c0m1t/actorium/compare/xstate-otel-v0.2.0...xstate-otel-v0.2.1) (2026-12-05)
 
 
