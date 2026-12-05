@@ -10,7 +10,7 @@ export interface TracingClock {
 }
 
 export function actorParent(actor: ActorRefLike): ActorRefLike | undefined {
-  // XState's inspection event does not currently expose the creating actor.
+  // XState's inspection event does not expose the creating actor (checked on XState 5.33.2).
   // Actor refs do retain it; keep this compatibility shim isolated and cover
   // it with nested-machine integration tests when upgrading XState.
   return (actor as ActorRefLike & { _parent?: ActorRefLike })._parent;
@@ -45,9 +45,9 @@ export function microstepStateValue(inspection: InspectionEvent): unknown {
     return undefined;
   }
 
-  // XState's inspection shape has evolved: current v5 declarations expose a
-  // snapshot while the public docs also describe a direct `value`. Supporting
-  // both keeps this tiny diagnostic feature version-tolerant.
+  // XState 5.33.2 microstep inspection events expose a `snapshot` and no
+  // direct `value`, while the public docs describe a direct `value`.
+  // Supporting both keeps this tiny diagnostic feature version-tolerant.
   const event = inspection as unknown as {
     value?: unknown;
     snapshot?: { value?: unknown };

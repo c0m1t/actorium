@@ -19,6 +19,10 @@ in the same system, or roots that each use the same `tracing.inspect`.
 Messages to an actor that another runtime or process observes are not
 counted; start a command at that boundary instead.
 
+Likewise, an event relayed into an observed actor from an actor system this
+tracing instance does not inspect is not mirrored. While the actor processes
+it, work it starts can be attributed to the next queued command.
+
 A relay to an actor that is already terminal does not change the outcome;
 see [relays to terminal actors](../reference/outcomes.md#relays-to-terminal-actors).
 A relay to an observed actor that has not started yet waits in its mailbox

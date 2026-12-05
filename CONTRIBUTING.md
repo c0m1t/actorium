@@ -16,14 +16,14 @@ pnpm run check
 
 ## Commands
 
-| Command                       | Does                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------- |
-| `pnpm run check`              | everything CI runs: lint, format, types, tests, build, package, unused code, docs |
-| `pnpm run format`             | format all files                                                                  |
-| `pnpm run test`               | unit, type and showcase tests                                                     |
-| `pnpm run check:package`      | pack the library and test the tarball as a consumer                               |
-| `pnpm run docs:dev`           | documentation site with live reload                                               |
-| `pnpm run test:compatibility` | tests against each supported XState × OpenTelemetry API pair                      |
+| Command                       | Does                                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run check`              | lint, format, types, tests, build, package, unused code and docs; CI also runs the Node floor and `test:compatibility` |
+| `pnpm run format`             | format all files                                                                                                       |
+| `pnpm run test`               | unit, type and showcase tests                                                                                          |
+| `pnpm run check:package`      | pack the library and test the tarball as a consumer                                                                    |
+| `pnpm run docs:dev`           | documentation site with live reload                                                                                    |
+| `pnpm run test:compatibility` | tests against each supported XState × OpenTelemetry API pair                                                           |
 
 API source references link to the commit checked out for the documentation build,
 including builds made from tags.
