@@ -1,10 +1,11 @@
 import { fromPromise, setup, SimulatedClock, type AnyActorLogic } from 'xstate';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { XStateTracing } from '../src/index.js';
 import { createTestActor, expectReleased, useTestTracer } from './helpers.js';
 
 // XState fails a Promise actor whose creator throws synchronously while it
-// starts, so the parent handles onError within the same send.
+// starts, so the parent handles onError within the same send. Traced work
+// settles in the same microtask as untraced work.
 const { tracer, getSpan } = useTestTracer('promise-timing');
 
 const failure = new Error('sync throw');
@@ -126,3 +127,80 @@ it('handles a synchronous throw within the timer operation that started it', asy
   expect(getSpan('timer').attributes['actorium.xstate.operation.had_error']).toBe(true);
   expect(getSpan('timer').attributes['actorium.xstate.operation.outcome']).toBe('completed');
 });
+
+/** Two regions whose work is ready in the same turn; records the order of their results. */
+function race(first: AnyActorLogic, second: AnyActorLogic) {
+  const machineSetup = setup({
+    types: { context: {} as { order: string[] } },
+    actors: { first, second },
+  });
+  const record = (result: string) =>
+    machineSetup.assign({ order: ({ context }) => [...context.order, result] });
+  return machineSetup.createMachine({
+    context: { order: [] },
+    initial: 'idle',
+    states: {
+      idle: { on: { RUN: 'racing' } },
+      racing: {
+        type: 'parallel',
+        states: {
+          first: {
+            initial: 'running',
+            states: {
+              running: {
+                invoke: {
+                  src: 'first',
+                  onDone: { target: 'settled', actions: record('first done') },
+                  onError: { target: 'settled', actions: record('first error') },
+                },
+              },
+              settled: {},
+            },
+          },
+          second: {
+            initial: 'running',
+            states: {
+              running: {
+                invoke: {
+                  src: 'second',
+                  onDone: { target: 'settled', actions: record('second done') },
+                  onError: { target: 'settled', actions: record('second error') },
+                },
+              },
+              settled: {},
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+const settleTogether = [
+  ['resolve', async () => 'ok', ['first done', 'second done']],
+  ['reject', () => Promise.reject(new Error('rejected')), ['first error', 'second error']],
+] as const;
+
+it.each(settleTogether)(
+  'handles results that %s in the same turn in the native order',
+  async (_, work, order) => {
+    using native = createTestActor(race(fromPromise(work), fromPromise(work))).start();
+    native.send({ type: 'RUN' });
+    await vi.waitFor(() => expect(native.getSnapshot().context.order).toHaveLength(2));
+    expect(native.getSnapshot().context.order).toEqual(order);
+
+    const tracing = new XStateTracing(tracer);
+    // Only the first region's work is traced.
+    using actor = createTestActor(
+      race(tracing.fromPromise('raced.work', work), fromPromise(work)),
+      {
+        inspect: tracing.inspect,
+      },
+    ).start();
+    const command = tracing.sendCommand(actor, { type: 'RUN' }, { name: 'race' });
+    await command.finished;
+    expect(actor.getSnapshot().context.order).toEqual(order);
+    expect(getSpan('raced.work').status.code).toBe(work === settleTogether[0][1] ? 0 : 2);
+    expectReleased(tracing, actor);
+  },
+);

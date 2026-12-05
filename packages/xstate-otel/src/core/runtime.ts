@@ -450,7 +450,7 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
         options,
       });
       const registration = this.registerWork(actorRef, operation, work);
-      const failed = (error: unknown): never => {
+      const failed = (error: unknown): void => {
         // The XState stop snapshot can arrive before the underlying aborted
         // Promise rejects. Never mutate a span after the inspector ended it.
         if (!registration.spanEnded) {
@@ -466,7 +466,6 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
         // resulting onDone/onError event. The inspector releases it when the
         // child actor reaches its terminal snapshot.
         this.endWorkSpan(actorRef);
-        throw error;
       };
 
       let result: PromiseLike<TOutput>;
@@ -481,12 +480,15 @@ export class OperationRuntime<TCommandOptions, TWorkOptions> {
           }),
         );
       } catch (error) {
-        return failed(error);
+        failed(error);
+        throw error;
       }
-      return Promise.resolve(result).then((output) => {
-        this.endWorkSpan(actorRef);
-        return output;
-      }, failed);
+      // Observe on a side chain and hand XState the work's own Promise: a
+      // derived Promise settles a microtask later, which would reorder results
+      // that are ready in the same turn as untraced work.
+      const settled = Promise.resolve(result);
+      void settled.then(() => this.endWorkSpan(actorRef), failed);
+      return settled;
     });
   }
 
