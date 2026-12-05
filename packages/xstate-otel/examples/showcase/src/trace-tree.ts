@@ -23,6 +23,13 @@ export interface TraceView {
 
 const ms = ([seconds, nanos]: HrTime): number => seconds * 1e3 + nanos / 1e6;
 const round = (value: number): number => Math.round(value * 10) / 10;
+const kinds = {
+  [SpanKind.INTERNAL]: 'internal',
+  [SpanKind.SERVER]: 'server',
+  [SpanKind.CLIENT]: 'client',
+  [SpanKind.PRODUCER]: 'producer',
+  [SpanKind.CONSUMER]: 'consumer',
+} as const;
 const statuses = {
   [SpanStatusCode.UNSET]: 'unset',
   [SpanStatusCode.OK]: 'ok',
@@ -46,7 +53,7 @@ export function toTraceViews(spans: readonly ReadableSpan[], firstTraceId?: stri
     views.set(span.spanContext().spanId, {
       name: span.name,
       spanId: span.spanContext().spanId,
-      kind: SpanKind[span.kind].toLowerCase(),
+      kind: kinds[span.kind],
       startMs: round(start - origin),
       durationMs: round(ms(span.duration)),
       status: statuses[span.status.code],
