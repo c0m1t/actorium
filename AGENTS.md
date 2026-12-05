@@ -14,7 +14,8 @@ newest Node.
 
 ## Commands
 
-- `pnpm run check`: lint, format, types, tests, build, package, unused code and docs.
+- `pnpm run check`: lint, format, types, tests, core coverage, build, package, unused code and
+  docs.
 - `pnpm run format`: format all files.
 - `pnpm run test:compatibility`: the XState × OTel API matrix; `--xstate` and `--api` pick rows.
 

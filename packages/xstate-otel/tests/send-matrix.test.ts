@@ -1,4 +1,5 @@
 import {
+  assign,
   createActor,
   forwardTo,
   fromPromise,
@@ -8,6 +9,7 @@ import {
   sendTo,
   setup,
   SimulatedClock,
+  stopChild,
   type AnyActorRef,
   type InspectionEvent,
 } from 'xstate';
@@ -41,6 +43,7 @@ const targetStates = [
   'errored after start',
   'root stopped after start',
   'child stopped by parent',
+  'child stopped before start',
   'transition actor stopped',
 ] as const;
 type TargetState = (typeof targetStates)[number];
@@ -156,6 +159,28 @@ function createTarget(state: TargetState, inspect?: Inspect): Target {
       owner.send({ type: 'OFF' });
       break;
     }
+    case 'child stopped before start': {
+      // Spawned and stopped by one transition of a running parent: XState
+      // never starts the child, and its stop emits no snapshot.
+      const parent = setup({
+        types: { context: {} as { target: AnyActorRef | undefined } },
+        actors: { target: targetLogic(processed, hooks) },
+      }).createMachine({
+        context: { target: undefined },
+        on: {
+          SPAWN: {
+            actions: [
+              assign({ target: ({ spawn }) => spawn('target', { id: 'target' }) }),
+              stopChild(({ context }) => context.target!),
+            ],
+          },
+        },
+      });
+      owner = createActor(parent, options).start();
+      owner.send({ type: 'SPAWN' });
+      actor = owner.getSnapshot().context.target as AnyActorRef;
+      break;
+    }
     case 'transition actor stopped':
       actor = createActor(
         fromTransition((snapshot, event) => {
@@ -255,6 +280,7 @@ describe('XState', () => {
     'errored after start': { status: 'error', delivery: 'refused', warnings: 1 },
     'root stopped after start': { status: 'stopped', delivery: 'refused', warnings: 1 },
     'child stopped by parent': { status: 'stopped', delivery: 'refused', warnings: 1 },
+    'child stopped before start': { status: 'active', delivery: 'refused', warnings: 1 },
     'transition actor stopped': { status: 'active', delivery: 'refused', warnings: 1 },
   };
 
@@ -459,6 +485,7 @@ describe('xstate-otel', () => {
             'errored after start': terminal('error'),
             'root stopped after start': terminal('stopped'),
             'child stopped by parent': terminal('stopped'),
+            'child stopped before start': terminal('stopped'),
             'transition actor stopped': terminal('stopped'),
           }
         : {
@@ -473,6 +500,8 @@ describe('xstate-otel', () => {
             'errored after start': terminal('error'),
             'root stopped after start': terminal('stopped'),
             'child stopped by parent': terminal('stopped'),
+            // Only the snapshot is evidence, and it is still active.
+            'child stopped before start': unobserved(false),
             'transition actor stopped': unobserved(false),
           },
     );
@@ -557,6 +586,7 @@ describe('xstate-otel', () => {
             'errored after start': terminal('error'),
             'root stopped after start': terminal('stopped'),
             'child stopped by parent': terminal('stopped'),
+            'child stopped before start': terminal('stopped'),
             'transition actor stopped': terminal('stopped'),
           }
         : // A target in another actor system is invisible to this tracing.
@@ -571,6 +601,7 @@ describe('xstate-otel', () => {
             'errored after start': ignored(false),
             'root stopped after start': ignored(false),
             'child stopped by parent': ignored(false),
+            'child stopped before start': ignored(false),
             'transition actor stopped': ignored(false),
           },
     );

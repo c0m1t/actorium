@@ -45,6 +45,7 @@
     "check:package": "node scripts/check-package.mjs",
     "prepack": "pnpm run build",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:compatibility": "node scripts/check-compatibility.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -57,6 +58,7 @@
     "@opentelemetry/context-async-hooks": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
     "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "xstate": "catalog:"

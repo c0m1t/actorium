@@ -271,6 +271,37 @@ describe('registered terminal targets', () => {
     expectReleased(tracing, actor);
   });
 
+  it.each([
+    ['done', initiallyDone],
+    ['errored', failingContext],
+  ] as const)(
+    'does not count the start of a child initialized %s as a terminal recipient',
+    async (initialized, child) => {
+      const tracing = new XStateTracing(tracer);
+      using parent = createTestActor(
+        setup({ actors: { child } }).createMachine({
+          initial: 'idle',
+          states: {
+            idle: { on: { RUN: 'running' } },
+            running: { invoke: { src: 'child', onDone: 'idle', onError: 'idle' } },
+          },
+        }),
+        { inspect: tracing.inspect },
+      ).start();
+      const command = tracing.sendCommand(parent, { type: 'RUN' }, { name: 'child.start' });
+      await expect(command.finished).resolves.toEqual({
+        outcome: 'completed',
+        hadError: initialized === 'errored',
+      });
+      const span = getSpan('child.start');
+      expect(span.attributes['actorium.xstate.operation.terminal_recipient_event_count']).toBe(
+        undefined,
+      );
+      expect(span.events).toEqual([]);
+      expectReleased(tracing, parent);
+    },
+  );
+
   it('ends target_terminal for a command sent from a done snapshot observer', async () => {
     // XState notifies done observers before stopping the actor, so this send
     // is queued without a warning and then discarded.

@@ -9,6 +9,7 @@ catalog:
   '@opentelemetry/resources': 2.12.1
   '@opentelemetry/sdk-trace-base': 2.12.1
   '@types/node': 24.19.0
+  '@vitest/coverage-v8': 5.0.2
   typescript: 5.9.3
   vitest: 5.0.2
   xstate: 5.33.2
