@@ -12,7 +12,7 @@ catalog:
   '@vitest/coverage-v8': 5.0.2
   typescript: 5.9.3
   vitest: 5.0.2
-  xstate: 5.33.2
+  xstate: 5.33.4
 
 # Exact pins everywhere; new releases wait a week before they can be installed.
 savePrefix: ''
