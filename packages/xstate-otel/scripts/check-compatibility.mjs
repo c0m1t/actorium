@@ -44,7 +44,7 @@ const { peerDependencies } = JSON.parse(
 // outside pnpm's minimumReleaseAge window.
 const matrix = {
   xstate: {
-    '5.33.0': '5.33.0',
+    '5.33.3': '5.33.3',
     pinned: await catalogVersion('xstate'),
     latest: peerDependencies.xstate,
   },

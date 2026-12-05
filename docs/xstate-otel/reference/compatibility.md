@@ -4,7 +4,7 @@
 
 | Dependency           | Range         |
 | -------------------- | ------------- |
-| `xstate`             | `>=5.33.0 <6` |
+| `xstate`             | `>=5.33.3 <6` |
 | `@opentelemetry/api` | `>=1.9.0 <2`  |
 | Node.js              | `>=24`        |
 
@@ -47,7 +47,7 @@ each combination:
 
 | `xstate`        | `@opentelemetry/api` |
 | --------------- | -------------------- |
-| 5.33.0 (lowest) | 1.9.0 (lowest)       |
+| 5.33.3 (lowest) | 1.9.0 (lowest)       |
 | pinned          | latest 1.x           |
 | latest 5.x      |                      |
 

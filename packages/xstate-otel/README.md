@@ -13,7 +13,7 @@ settles. Trace context never enters machine context, events or inputs.
 npm install @actorium/xstate-otel xstate @opentelemetry/api
 ```
 
-Peer dependencies: `xstate` `>=5.33.0 <6` and `@opentelemetry/api`
+Peer dependencies: `xstate` `>=5.33.3 <6` and `@opentelemetry/api`
 `>=1.9.0 <2`. Requires Node.js 24 or later. Your application owns the
 OpenTelemetry SDK and exporter.
 
