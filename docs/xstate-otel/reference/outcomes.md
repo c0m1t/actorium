@@ -60,11 +60,12 @@ owns, or whose recipient this runtime doesn't observe, records nothing.
 
 `hadError` is `true` when any traced work of the command failed.
 
-| What failed                                 | `outcome`   | `hadError` | Operation span status |
-| ------------------------------------------- | ----------- | ---------- | --------------------- |
-| Nothing                                     | `completed` | `false`    | `UNSET`               |
-| A Promise rejected and `onError` handled it | `completed` | `true`     | `UNSET`               |
-| The command's target actor errored          | `failed`    | `true`     | `ERROR`               |
+| What failed                                                  | `outcome`   | `hadError` | Operation span status |
+| ------------------------------------------------------------ | ----------- | ---------- | --------------------- |
+| Nothing                                                      | `completed` | `false`    | `UNSET`               |
+| A Promise rejected and `onError` handled it                  | `completed` | `true`     | `UNSET`               |
+| A Promise rejected and handling it stopped other traced work | `cancelled` | `true`     | `UNSET`               |
+| The command's target actor errored                           | `failed`    | `true`     | `ERROR`               |
 
 A failed Promise always marks its own work span `ERROR`.
 
