@@ -17,6 +17,11 @@ manager and instrumentations before the actors start, and before loading
 modules that auto-instrumentation must patch. Without an SDK, the API produces
 no-op spans and nothing is exported.
 
+Without a context manager, operations and work spans are still recorded and
+nothing warns, but no span is ever active: client spans created by
+instrumentation inside traced work are not children of the work span, and
+[`withActiveOperation`](actor-messages.md#actions) only calls its callback.
+
 Then create one tracing runtime and share it:
 
 <<< @/snippets/tracing.ts
