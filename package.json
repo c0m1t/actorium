@@ -29,10 +29,10 @@
     "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm -r --filter '!@actorium/xstate-otel' run test && pnpm run test:coverage && pnpm run build && pnpm run check:package && pnpm run check:unused && pnpm run docs:build"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "0.18.5",
-    "knip": "6.44.2",
-    "oxfmt": "0.74.0",
-    "oxlint": "1.89.0",
+    "@arethetypeswrong/cli": "0.18.6",
+    "knip": "6.56.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "publint": "0.3.25"
   }
 }
